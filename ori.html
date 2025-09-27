@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Meeting Dashboard (Supabase)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Import a Modern Sans-Serif Font */
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Roboto', sans-serif; /* New Font */
+            background-color: #f8fafc; /* Very Light Gray/Off-White Background */
+        }
+        /* Custom scrollbar */
+        .scrollable::-webkit-scrollbar { width: 6px; }
+        .scrollable::-webkit-scrollbar-thumb { background-color: #3b82f6; border-radius: 4px; } /* Blue Scrollbar */
+
+        /* Widget base styling (Modified for flexible height) */
+        .widget-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); /* Subtle Lifted Shadow */
+            border: 1px solid #e2e8f0; /* Light Border */
+            /* Ensured card is a flex container for height filling */
+            display: flex; 
+            flex-direction: column; 
+        }
+        /* Hover/Focus effect */
+        .widget-card:hover {
+            transform: translateY(-2px) scale(1.005);
+            box-shadow: 0 8px 20px rgba(59, 130, 246, 0.2); /* Blue Shadow on Hover */
+            border-color: #3b82f6; /* Blue Accent on Hover */
+        }
+
+        /* Modal backdrop */
+        .modal-overlay {
+            z-index: 50;
+            background-color: rgba(0, 0, 0, 0.4); 
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+
+    <div id="detail-modal" class="fixed inset-0 hidden items-center justify-center modal-overlay">
+        <div id="modal-content-container" class="bg-white text-gray-800 rounded-xl shadow-2xl w-full max-w-2xl p-8 transform transition-all duration-300 scale-95 opacity-0 border-t-4 border-blue-500">
+            <div class="flex justify-between items-center border-b border-gray-200 pb-3 mb-4">
+                <h3 id="modal-title" class="text-2xl font-bold text-blue-600">Detailed Report View</h3> <button id="close-modal-btn" class="text-gray-500 hover:text-blue-600 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            <div id="modal-content" class="h-96 overflow-y-auto scrollable text-gray-700">
+                </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-7xl p-6 flex flex-col lg:flex-row gap-6 min-h-[90vh] border-t-4 border-blue-600">
+        
+        <main class="lg:w-3/4 w-full flex-grow space-y-6">
+            <header class="flex justify-between items-center border-b border-gray-200 pb-4 mb-2">
+                <h2 class="text-3xl font-extrabold text-gray-900">AI Companion Dashboard</h2>
+                <div id="auth-status-container">
+                    <span class="bg-blue-100 text-blue-700 font-semibold py-2 px-4 rounded-full text-sm">PUBLIC DEMO</span>
+                </div>
+            </header>
+
+            <div id="dashboard-content" class="space-y-6 content-enabled">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+                    <div id="scheduling-widget" class="widget-card bg-white p-6 rounded-xl border border-gray-200">
+                        <h3 class="font-bold text-xl text-blue-600 mb-3">Timezone Scheduler</h3>
+                        <p class="text-sm text-gray-600 mb-4">Select distributor location and your proposed time.</p>
+                        
+                        <label for="user-time-input" class="block text-sm font-medium text-gray-700 mt-2">Your Proposed Time (Local):</label>
+                        <input type="time" id="user-time-input" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg bg-gray-50 text-gray-900">
+                        <label for="country-select" class="block text-sm font-medium text-gray-700 mt-3">Distributor Location:</label>
+                        <select id="country-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg bg-gray-50 text-gray-900">
+                            </select>
+
+                        <div class="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                            <p class="text-xs font-semibold text-gray-600">Your Time (Local):</p>
+                            <p id="local-time" class="text-lg font-bold text-gray-800">--:--</p>
+                            <p class="text-xs font-semibold text-gray-600 mt-2">Distributor Time (<span id="distributor-tz">Select Country</span>):</p>
+                            <p id="distributor-time" class="text-lg font-bold text-blue-600">--:--</p>
+                        </div>
+                    </div>
+
+                    <div id="upcoming-meetings-widget" class="widget-card bg-white p-6 rounded-xl text-gray-900">
+                        <h3 class="font-bold text-xl text-gray-800 mb-3 flex justify-between items-center">
+                            <span>Upcoming Meetings</span>
+                            <span id="upcoming-count" class="text-sm bg-blue-600 text-white px-3 py-1 rounded-full font-bold">0</span>
+                        </h3>
+                        <ul id="upcoming-list" class="space-y-2 flex-grow scrollable overflow-y-auto text-sm text-gray-600">
+                            <li class="text-center text-gray-400 mt-5">Loading meetings...</li>
+                        </ul>
+                    </div>
+
+                    <div id="tasks-reminders-widget" class="widget-card bg-white p-6 rounded-xl text-gray-900">
+                        <h3 class="font-bold text-xl text-gray-800 mb-3 flex justify-between items-center">
+                            <span>Pending Tasks</span>
+                            <span id="pending-count" class="text-sm bg-yellow-500 text-gray-900 px-3 py-1 rounded-full font-bold">0</span>
+                        </h3>
+                        <ul id="tasks-list-summary" class="space-y-2 flex-grow scrollable overflow-y-auto text-sm text-gray-600">
+                            <li class="text-center text-gray-400 mt-5">Loading tasks...</li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div id="previous-meetings-widget" class="widget-card bg-white p-6 rounded-xl text-gray-900">
+                    <h3 class="font-bold text-xl text-gray-800 mb-3 flex justify-between items-center">
+                        <span>Previous Meeting Reports</span>
+                        <span class="text-sm text-blue-600 hover:underline">View All & Analyze &rarr;</span>
+                    </h3>
+                    <div id="previous-meetings-summary" class="grid grid-cols-1 md:grid-cols-2 gap-4 h-48 scrollable overflow-y-auto">
+                        <p class="md:col-span-2 text-center text-gray-400 mt-10">No past meetings found.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <div class="lg:w-1/4 w-full flex-shrink-0 flex flex-col h-[75vh] lg:h-auto border-t border-gray-200 lg:border-t-0 pt-6 lg:pt-0">
+            <h2 class="text-xl font-bold text-blue-600 mb-4">AI Companion Chat</h2>
+            
+            <div id="chat-messages" class="flex-grow bg-gray-100 p-3 rounded-xl border border-gray-300 scrollable overflow-y-auto mb-4 space-y-4">
+                </div>
+            
+            <div class="flex items-center space-x-3 mt-auto">
+                <input type="text" id="chat-input" placeholder="Ask me anything..." class="flex-grow p-3 rounded-xl border border-gray-300 bg-white text-gray-900 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                <button id="send-btn" class="bg-blue-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg hover:bg-blue-700 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 00.183.18L4.54 16.48l1.782-4.145c.01-.023.018-.046.027-.069l3.076-7.25c.164-.386.72-.386.883 0l3.076 7.25c.009.023.017.046.027.069l1.782 4.145 2.253.513a1 1 0 00.183-.18l-7-14z" /></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1/plugin/customParseFormat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1/plugin/isTomorrow.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1/plugin/relativeTime.js"></script>
+    
+    <script type="module">
+        // --- 🔴 CONFIGURATION AREA: YOUR SUPABASE CREDENTIALS 🔴 ---
+        
+        const supabaseConfig = {
+            SUPABASE_URL: "https://lzezyifwzlvoprmrjxbk.supabase.co",
+            SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6ZXp5aWZ3emx2b3BybXJqeGJrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg5MTE1MzQsImV4cCI6MjA3NDQ4NzUzNH0.HWRqLH4JUO5BWwYc9GnBAoRMbPokmNuqsLt71bQX5ZM"
+        };
+        
+        // --- END OF CONFIGURATION AREA ---
+
+        // Global Supabase variables
+        let supabase;
+        const PUBLIC_USER_ID = 'public_global_id'; // Fixed ID for non-authenticated public access
+
+        // UI elements
+        const chatMessages = document.getElementById('chat-messages');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const upcomingList = document.getElementById('upcoming-list');
+        const upcomingCount = document.getElementById('upcoming-count');
+        const tasksListSummary = document.getElementById('tasks-list-summary');
+        const pendingCount = document.getElementById('pending-count');
+        const previousMeetingsSummary = document.getElementById('previous-meetings-summary');
+        const countrySelect = document.getElementById('country-select');
+        const localTimeEl = document.getElementById('local-time');
+        const distributorTimeEl = document.getElementById('distributor-time');
+        const distributorTzEl = document.getElementById('distributor-tz');
+        const detailModal = document.getElementById('detail-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const modalContentContainer = document.getElementById('modal-content-container');
+        
+        // Reference to the time input field
+        const userTimeInput = document.getElementById('user-time-input');
+        
+        // App state
+        let isScheduling = false;
+        let schedulingStep = 0;
+        let newMeeting = {};
+        let allMeetings = [];
+        let allTasks = [];
+        
+        // NEW TASK STATE
+        let isAddingTask = false;
+        let taskStep = 0;
+
+        // API Configuration (Simulated LLM) - Left as a placeholder for full integration
+        const API_KEY = "";
+        
+        // Timezone Data - added Germany
+        const TIMEZONES = {
+            'US/New York': 'America/New_York',
+            'UK/London': 'Europe/London',
+            'IN/Bangalore': 'Asia/Kolkata',
+            'JP/Tokyo': 'Asia/Tokyo',
+            'DE/Berlin': 'Europe/Berlin' // 🇩🇪 Germany added
+        };
+
+        // --- Utility & UI Functions ---
+
+        function closeModal() {
+            // Apply scale-down and fade-out classes
+            modalContentContainer.classList.remove('scale-100', 'opacity-100');
+            modalContentContainer.classList.add('scale-95', 'opacity-0');
+            
+            // Wait for transition to finish (300ms) before hiding the overlay
+            setTimeout(() => {
+                detailModal.classList.add('hidden');
+                detailModal.classList.remove('flex');
+            }, 300);
+        }
+
+        function addMessage(text, isUser = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('flex', 'items-start', 'mt-4', isUser ? 'justify-end' : 'justify-start');
+
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.classList.add('p-3', 'rounded-xl', 'shadow-md', 'max-w-full', 'break-words', 'text-sm');
+            bubbleDiv.style.maxWidth = 'calc(100% - 10px)';
+            
+            if (isUser) {
+                bubbleDiv.classList.add('bg-blue-600', 'text-white', 'text-right'); // New User Color
+            } else {
+                bubbleDiv.classList.add('bg-white', 'text-gray-800', 'border', 'border-gray-200'); // New AI Color
+            }
+
+            bubbleDiv.innerHTML = text;
+            messageDiv.appendChild(bubbleDiv);
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        /** Fallback LLM implementation */
+        async function callLLM(prompt) {
+            const loadingHtml = '<div class="flex items-center space-x-2"><svg class="animate-spin h-5 w-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span>Thinking...</span></div>';
+            addMessage(loadingHtml);
+            
+            try {
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                
+                if (chatMessages.lastChild) { chatMessages.removeChild(chatMessages.lastChild); }
+
+                let responseText = "";
+                if (prompt.includes("Generate a standard meeting agenda")) {
+                    responseText = "## Proposed Meeting Agenda\n\n1. **Introductions & Icebreaker (5 min):** Set the tone.\n2. **Project Goals Review (10 min):** Align on main objectives.\n3. **Action Item Distribution (5 min):** Assign tasks and deadlines.";
+                } else if (prompt.includes("Analyze the following meeting data")) {
+                    responseText = "## Meeting Analysis Summary\n\n**Key Decisions:**\n1. Budget approval for Q4 marketing initiative.\n2. Decision to hire one new junior developer.\n\n**Action Items:**\n- **Sarah:** Finalize Q4 budget paperwork by end of week.\n- **Mark:** Draft job description for new developer.";
+                } else if (prompt.includes("summarize this transcript")) {
+                    responseText = "## Transcript Analysis Complete\n\n**Summary:** The team agreed on the core product features but delayed the launch due to resource conflicts. The primary consensus was that quality takes precedence over the original timeline.\n\n**Action Items:**\n- **Dev Team:** Re-prioritize Sprint 3 tasks.\n- **Product Lead:** Communicate new timeline to stakeholders.";
+                } else {
+                    responseText = `That's a great question! Since this is a demo, I'll give you a witty reply based on your query:
+
+I can find information on "${prompt}". To get a real-time AI response, you would integrate a service like **Google's Gemini API** here.
+
+Try asking me to **"Schedule a call about product pricing"** or **"Add a task to research market trends by Friday"**.`;
+                }
+                
+                return responseText;
+            } catch (error) {
+                if (chatMessages.lastChild) { chatMessages.removeChild(chatMessages.lastChild); }
+                console.error("Error calling LLM (Simulated):", error);
+                return "An error occurred while generating a response. Please check the console for details.";
+            }
+        }
+
+        function formatTime(date, timeZone) {
+            return date.toLocaleString('en-US', { 
+                weekday: 'short', 
+                month: 'short', 
+                day: 'numeric', 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                timeZone: timeZone, 
+                timeZoneName: 'short' 
+            });
+        }
+
+        function showDetail(type) {
+            // STEP 1: Clear old content
+            modalContent.innerHTML = '';
+            
+            // STEP 2: Show the overlay and modal immediately
+            detailModal.classList.remove('hidden');
+            detailModal.classList.add('flex');
+            
+            // Trigger the visible transition immediately
+            modalContentContainer.classList.remove('scale-95', 'opacity-0');
+            modalContentContainer.classList.add('scale-100', 'opacity-100');
+            
+            // STEP 3: Populate content based on type (including fix for tasks)
+            if (type === 'previous') {
+                modalTitle.textContent = "All Previous Meeting Reports";
+                allMeetings.filter(m => new Date(m.date) < new Date())
+                    .sort((a, b) => new Date(b.date) - new Date(a.date))
+                    .forEach(m => {
+                        modalContent.appendChild(createMeetingReportCard(m, true));
+                    });
+                if (modalContent.children.length === 0) {
+                    modalContent.innerHTML = '<p class="text-center text-gray-500 mt-10">No past meetings found.</p>';
+                }
+            } else if (type === 'upcoming') {
+                modalTitle.textContent = "Upcoming Scheduled Meetings";
+                allMeetings.filter(m => new Date(m.date) >= new Date())
+                    .sort((a, b) => new Date(a.date) - new Date(b.date))
+                    .forEach(m => {
+                        modalContent.appendChild(createMeetingReportCard(m, true));
+                    });
+                if (modalContent.children.length === 0) {
+                    modalContent.innerHTML = '<p class="text-center text-gray-500 mt-10">No upcoming meetings scheduled.</p>';
+                }
+            } else if (type === 'tasks') {
+                modalTitle.textContent = "All Pending & Completed Tasks";
+                
+                const taskContainer = document.createElement('div');
+                taskContainer.classList.add('space-y-4');
+                
+                if (allTasks.length > 0) {
+                    allTasks.sort((a, b) => (a.status === 'pending' ? -1 : 1))
+                        .forEach(t => {
+                            taskContainer.appendChild(createTaskItem(t, t.id));
+                        });
+                    modalContent.appendChild(taskContainer);
+                }
+                
+                if (modalContent.children.length === 0) {
+                    modalContent.innerHTML = '<p class="text-center text-gray-500 mt-10">No tasks to display.</p>';
+                }
+            }
+        }
+
+        // --- Data Widgets Rendering ---
+
+        function updateSchedulingWidget() {
+            const selectedTz = countrySelect.value;
+            const timeValue = userTimeInput.value; // e.g., "10:00"
+
+            const now = dayjs();
+            let proposedTime = now.toDate();
+            
+            if (timeValue) {
+                const [hours, minutes] = timeValue.split(':');
+                proposedTime = now.hour(hours).minute(minutes).second(0).toDate();
+            } 
+
+            // 1. Display the local time of the proposed slot
+            localTimeEl.textContent = formatTime(proposedTime, Intl.DateTimeFormat().resolvedOptions().timeZone);
+            
+            // 2. Calculate and display the distributor's time
+            if (selectedTz) {
+                const distributorTimeZone = TIMEZONES[selectedTz];
+                distributorTzEl.textContent = selectedTz.split('/')[0];
+                distributorTimeEl.textContent = formatTime(proposedTime, distributorTimeZone);
+            } else {
+                distributorTzEl.textContent = 'Select Country';
+                distributorTimeEl.textContent = '--:--';
+            }
+        }
+
+        function createMeetingReportCard(data, isDetailed = false) {
+            const meetingCard = document.createElement('div');
+            // Use light theme classes for the card
+            meetingCard.classList.add('bg-white', 'p-4', 'rounded-xl', 'shadow-md', 'border', 'border-gray-200', 'text-sm', 'mt-4');
+
+            const dateTime = data.date.split('T');
+            const date = dateTime[0];
+            const time = dateTime[1] ? dateTime[1].substring(0, 5) : 'N/A';
+
+            if (isDetailed) {
+                meetingCard.innerHTML = `
+                    <h3 class="text-lg font-bold text-blue-600 mb-2">${data.title}</h3>
+                    <p class="text-xs text-gray-500 mb-4"><strong>Date:</strong> ${date} @ ${time} | <strong>Attendees:</strong> ${data.attendees}</p>
+                    <div class="prose prose-sm text-gray-700">
+                        <h4>Agenda</h4>
+                        ${data.agenda ? marked.parse(data.agenda) : 'N/A'}
+                        <h4>Prep Notes</h4>
+                        ${data.prep_notes ? marked.parse(data.prep_notes) : 'N/A'}
+                        <h4>Follow-up Actions</h4>
+                        ${data.follow_ups ? marked.parse(data.follow_ups) : 'N/A'}
+                    </div>
+                `;
+            } else {
+                meetingCard.innerHTML = `
+                    <p class="font-semibold text-gray-800">${data.title}</p>
+                    <p class="text-xs text-gray-500">${date} - ${time}</p>
+                `;
+            }
+            return meetingCard;
+        }
+
+        function createTaskItem(data, taskId) {
+            const item = document.createElement('div');
+            const isPending = data.status === 'pending';
+            // Use light theme and yellow for pending
+            item.classList.add('flex', 'items-start', 'p-3', 'rounded-lg', 'border', 'text-sm', isPending ? 'bg-yellow-50 border-yellow-300' : 'bg-gray-100 border-gray-300', 'transition-colors');
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = !isPending;
+            // Use yellow accent for the checkbox
+            checkbox.classList.add('mt-1', 'w-4', 'h-4', 'rounded', 'border-gray-300', 'text-yellow-500', 'focus:ring-yellow-500');
+            checkbox.onclick = () => toggleTaskStatus(taskId, data.status);
+
+            item.innerHTML += `
+                <div class="ml-3 flex-grow">
+                    <p class="${isPending ? 'text-gray-800' : 'text-gray-500 line-through'}">${data.text}</p>
+                    <p class="text-xs ${isPending ? 'text-yellow-600 font-semibold' : 'text-gray-500'}">${data.due_date ? `Due: ${data.due_date}` : 'No due date'}</p>
+                </div>
+            `;
+            item.insertBefore(checkbox, item.firstChild);
+            return item;
+        }
+
+        // --- Supabase Functions (Realtime Refactor) ---
+
+        /** Inserts necessary mock data if not already present. */
+        async function insertMockReportsIfMissing() {
+            const { data: existing, error: selectError } = await supabase.from('meetings').select('title').limit(2);
+            
+            if (selectError || (existing && existing.length > 0)) return; 
+
+            const mockMeetings = [
+                {
+                    title: 'Q3 Sales Review',
+                    attendees: 'Jane, Mark, Sarah, Finance Team',
+                    date: dayjs().subtract(3, 'months').toISOString(), // Set in the past
+                    agenda: "## Q3 Review Agenda\n\n- Q3 Performance Metrics (15 min)\n- Regional Breakdowns & Variances (10 min)\n- Action Item Review (5 min)",
+                    prep_notes: "**Jane:** Prepare presentation on top 3 product lines. **Mark:** Highlight challenges in the APAC region.",
+                    follow_ups: "- ACTION: Mark to follow up with APAC on new strategy (Due 10/15)\n- ACTION: Sarah to finalize Q4 budget projections (Due 10/20)",
+                    user_id: PUBLIC_USER_ID
+                },
+                {
+                    title: 'Project Titan Kickoff',
+                    attendees: 'Development, Product Leads',
+                    date: dayjs().subtract(2, 'weeks').toISOString(), // Set in the past
+                    agenda: "## Titan Kickoff Agenda\n\n1. Project Scope & Goals (10 min)\n2. Initial Resource Allocation (15 min)\n3. Timeline Review (5 min)",
+                    prep_notes: "Focus on scaling challenges and technical debt.",
+                    follow_ups: "- ACTION: Dev team to establish GitHub repo (Due EOD)\n- DECISION: Adopt React Native for mobile integration.",
+                    user_id: PUBLIC_USER_ID
+                }
+            ];
+
+            await supabase.from('meetings').insert(mockMeetings);
+        }
+
+        async function initSupabase() {
+            if (window.dayjs) {
+                dayjs.extend(window.dayjs_plugin_customParseFormat);
+                dayjs.extend(window.dayjs_plugin_isTomorrow);
+                dayjs.extend(window.dayjs_plugin_relativeTime);
+            }
+
+            if (!supabaseConfig.SUPABASE_URL.includes('supabase.co')) {
+                addMessage("🔴 **DATABASE ERROR:** Please replace the `supabaseConfig` placeholder with your actual Supabase credentials.", false);
+                return;
+            }
+
+            try {
+                supabase = window.supabase.createClient(
+                    supabaseConfig.SUPABASE_URL,
+                    supabaseConfig.SUPABASE_ANON_KEY
+                );
+                
+                insertMockReportsIfMissing();
+                fetchAndRenderMeetings();
+                fetchAndRenderTasks();
+                setupRealtimeMeetingsSubscription();
+                setupRealtimeTasksSubscription();
+
+            } catch (error) {
+                console.error("Supabase initialization failed:", error);
+                addMessage(`🔴 **FATAL ERROR:** Supabase Connection Failed. Error: ${error.message || error}`, false);
+            }
+        }
+        
+        /** Fetches all meetings and renders the UI widgets. */
+        async function fetchAndRenderMeetings() {
+            const { data, error } = await supabase.from('meetings')
+                .select('*')
+                .order('date', { ascending: true });
+            
+            if (error) { console.error("Meetings fetch error:", error); return; }
+
+            allMeetings = data;
+            
+            upcomingList.innerHTML = '';
+            previousMeetingsSummary.innerHTML = '';
+
+            const now = new Date();
+            let upcoming = 0;
+            let previous = 0;
+
+            allMeetings.forEach(m => {
+                const meetingDate = new Date(m.date);
+                if (meetingDate >= now) {
+                    upcomingList.appendChild(createMeetingReportCard(m));
+                    upcoming++;
+                } else {
+                    previousMeetingsSummary.appendChild(createMeetingReportCard(m));
+                    previous++;
+                }
+            });
+
+            upcomingCount.textContent = upcoming;
+            if (upcoming === 0) upcomingList.innerHTML = '<li class="text-center text-gray-400 mt-5">None scheduled. Ask Companion to schedule one!</li>';
+            if (previous === 0) previousMeetingsSummary.innerHTML = '<p class="md:col-span-2 text-center text-gray-400 mt-10">No past meetings found.</p>';
+        }
+
+        /** Sets up the Realtime listener for the meetings table. */
+        function setupRealtimeMeetingsSubscription() {
+            supabase.channel('public:meetings').unsubscribe();
+            supabase.channel('public:meetings')
+                .on('postgres_changes', 
+                    { event: '*', schema: 'public', table: 'meetings' }, 
+                    (payload) => {
+                        console.log('Meetings change received!', payload.eventType);
+                        fetchAndRenderMeetings();
+                    }
+                )
+                .subscribe();
+        }
+
+        /** Fetches all tasks and renders the UI widgets. */
+        async function fetchAndRenderTasks() {
+            const { data, error } = await supabase.from('reminders')
+                .select('*')
+                .order('due_date', { ascending: true });
+
+            if (error) { console.error("Tasks fetch error:", error); return; }
+            
+            allTasks = data.map(t => ({...t, id: t.id})); // Map UUID to 'id'
+            tasksListSummary.innerHTML = '';
+            
+            const pendingTasks = allTasks.filter(t => t.status === 'pending');
+            pendingCount.textContent = pendingTasks.length;
+
+            if (pendingTasks.length > 0) {
+                // Show up to 5 items in the larger preview pane
+                pendingTasks.slice(0, 5).forEach(t => { 
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between';
+                    li.innerHTML = `
+                        <span class="truncate">${t.text}</span>
+                        <span class="text-xs text-yellow-600 font-medium ml-2">${t.due_date || 'No Date'}</span>
+                    `;
+                    tasksListSummary.appendChild(li);
+                });
+            } else {
+                tasksListSummary.innerHTML = '<li class="text-center text-gray-400 mt-5">No pending tasks.</li>';
+            }
+        }
+
+        /** Sets up the Realtime listener for the reminders table. */
+        function setupRealtimeTasksSubscription() {
+            supabase.channel('public:reminders').unsubscribe();
+            supabase.channel('public:reminders')
+                .on('postgres_changes', 
+                    { event: '*', schema: 'public', table: 'reminders' }, 
+                    (payload) => {
+                        console.log('Tasks change received!', payload.eventType);
+                        fetchAndRenderTasks();
+                    }
+                )
+                .subscribe();
+        }
+
+        async function toggleTaskStatus(taskId, currentStatus) {
+            const newStatus = currentStatus === 'pending' ? 'complete' : 'pending';
+            try {
+                const { error } = await supabase.from('reminders')
+                    .update({ status: newStatus })
+                    .eq('id', taskId)
+                    .eq('user_id', PUBLIC_USER_ID);
+
+                if (error) throw error;
+            } catch (e) {
+                console.error("Error updating task status:", e);
+                addMessage("I failed to update the task status.", false);
+            }
+        }
+
+        function findRecordByKeyword(dataArray, keyword) {
+            const lowerKeyword = keyword.toLowerCase();
+            return dataArray.find(item =>
+                item.title?.toLowerCase().includes(lowerKeyword) ||
+                item.text?.toLowerCase().includes(lowerKeyword)
+            );
+        }
+        
+        /**
+         * Checks the (mock) distributor_availability table for conflicts.
+         */
+        async function checkDistributorAvailability(meetingDateISO, distributorLocation) {
+            const meetingDate = dayjs(meetingDateISO);
+            const durationMinutes = 30; // Assume 30 min meeting for simplicity
+
+            const busyStart = meetingDate.toISOString();
+            const busyEnd = meetingDate.add(durationMinutes, 'minute').toISOString();
+            
+            try {
+                // Assuming distributor_availability table exists for this check
+                const { data, error } = await supabase.from('distributor_availability')
+                    .select('*')
+                    .eq('distributor_location', distributorLocation)
+                    .lt('busy_start', busyEnd) 
+                    .gt('busy_end', busyStart);
+                
+                if (error) {
+                    console.warn(`Availability Check Warning: ${error.message}. Assuming available for demo.`);
+                    return { available: true };
+                }
+
+                if (data && data.length > 0) {
+                    return { available: false, busySlot: data[0] };
+                }
+
+                return { available: true };
+            } catch (e) {
+                return { available: true };
+            }
+        }
+
+        // --- Chat Interaction Logic ---
+        
+        async function handleTaskFlow(input) {
+            // Only runs if isAddingTask is true (user is in the middle of a task creation flow)
+            
+            if (taskStep === 1) {
+                // User has provided the task details
+                isAddingTask = false;
+                taskStep = 0;
+                
+                // Call the original createTask logic using the new input
+                const tempInput = `add a task to ${input}`; // Reconstruct the command
+                await createTask(tempInput);
+                
+                // Do not add another message here, as createTask handles the success message
+            }
+        }
+
+        async function handleChatInput() {
+            const input = chatInput.value.trim();
+            if (input === '') return;
+
+            addMessage(input, true);
+            chatInput.value = '';
+
+            const lowerInput = input.toLowerCase();
+
+            // Check if user is in a stateful flow (Scheduling or Adding Task)
+            if (isScheduling) {
+                await handleSchedulingFlow(lowerInput);
+            } else if (isAddingTask) {
+                await handleTaskFlow(input); // Use original case for input here
+            }
+            
+            // Handle new commands
+            else if (lowerInput.includes('schedule') || lowerInput.includes('set up')) {
+                isScheduling = true;
+                schedulingStep = 1;
+                newMeeting = {};
+                addMessage("I'm ready to schedule! What's the **name or topic** of this meeting?");
+            } 
+            
+            // --- FIX FOR TASK INPUT ---
+            else if (lowerInput.includes('add a reminder') || lowerInput.includes('create a task') || lowerInput.includes('set a task') || lowerInput.includes('add a task')) {
+                // Logic to check if a description was provided immediately
+                const taskCommandRegex = /(add a reminder|create a task|set a task|add a task)/i;
+                const taskText = input.replace(taskCommandRegex, '').replace(/to\s+/i, '').trim();
+
+                if (taskText.length > 0) {
+                    // Description provided in the initial input
+                    await createTask(input);
+                } else {
+                    // Command only: initiate the two-step flow
+                    isAddingTask = true;
+                    taskStep = 1;
+                    addMessage("Okay. What is the **task** you need to add, and is there a **due date**? (e.g., 'buy groceries by tomorrow')", false);
+                }
+            } 
+            // --- END FIX ---
+            
+            else if (lowerInput.includes('show me the report for') || lowerInput.includes('report for')) {
+                await retrieveMeetingReport(input);
+            } 
+            else if (lowerInput.includes('analyze') || lowerInput.includes('key points') || lowerInput.includes('summary') || lowerInput.includes('summarise')) {
+                let query = input.toLowerCase().replace(/\b(summar(ize|ise)|analyze|key\s+points|summary|report|for|the|meeting|of|a)\b/g, '').replace(/\s+/g, ' ').trim();
+                if (query) {
+                    await analyzeMeetingReport(query);
+                } else {
+                    addMessage("Which meeting would you like me to analyze? Please specify the meeting title.", false);
+                }
+            } else if (lowerInput.includes('update task')) {
+                const match = input.match(/update task\s+(.*?)\s+to\s+(.*)/i);
+                if (match && match[1] && match[2]) {
+                    await updateTaskByKeyword(match[1].trim(), match[2].trim());
+                } else {
+                    addMessage('To update a task, use the format: **"update task [keyword] to [new description]"**', false);
+                }
+            } else if (lowerInput.includes('delete task')) {
+                const keyword = input.replace('delete task', '').trim();
+                await deleteRecordByKeyword('task', keyword);
+            } else if (lowerInput.includes('delete meeting')) {
+                const keyword = input.replace('delete meeting', '').trim();
+                await deleteRecordByKeyword('meeting', keyword);
+            } else if (lowerInput.includes('what tasks do i have pending') || lowerInput.includes('show my reminders')) {
+                showDetail('tasks');
+                addMessage("I've opened the **Tasks** detail view for you. Here are your pending items.", false);
+            } else {
+                const llmPrompt = `Act as a helpful, knowledgeable, and engaging AI Meeting Companion. Given the app's context (dashboard, meetings, tasks), respond concisely and naturally to the user's query: ${input}`;
+                const llmResponse = await callLLM(llmPrompt);
+                addMessage(marked.parse(llmResponse), false);
+            }
+        }
+
+        async function handleSchedulingFlow(input) {
+            if (schedulingStep === 1) {
+                newMeeting.title = input;
+                schedulingStep = 2;
+                addMessage("Understood. Who else needs to be there (just their names or emails)?");
+            } else if (schedulingStep === 2) {
+                newMeeting.attendees = input;
+                schedulingStep = 3;
+                // STEP 3: Ask for the date and time from the user.
+                addMessage("Great. What's the best **date and time** for the meeting (e.g., '2025-11-05T15:00' or 'tomorrow 5 pm')?");
+            } else if (schedulingStep === 3) {
+                let date = dayjs(input);
+
+                // Try parsing common formats if the initial guess fails
+                if (!date.isValid()) {
+                    date = dayjs(input, ['YYYY-MM-DDTHH:mm', 'YYYY-MM-DD HH:mm', 'MM/DD h:mm a', 'h:mm a'], true);
+                }
+
+                // Handle natural language like "tomorrow"
+                if (!date.isValid() && input.toLowerCase().includes('tomorrow')) {
+                    date = dayjs().add(1, 'day').hour(10).minute(0).second(0); // Default to tomorrow 10 AM
+                    addMessage("I couldn't parse the exact time. Defaulting to **tomorrow at 10:00 AM**.", false);
+                } else if (!date.isValid()) {
+                    // Final failover
+                    addMessage("I could not understand that date/time. Please use a formal format like **'YYYY-MM-DDTHH:mm'** or **'11/15 3pm'** and try again.", false);
+                    return; // Stay in the scheduling step
+                }
+                
+                newMeeting.date = date.toISOString(); // Store the date/time
+                schedulingStep = 4;
+                
+                // NEW STEP 4: Ask for distributor location for the timezone check
+                addMessage(`Time set for ${date.format('YYYY-MM-DD @ HH:mm')}. Now, which **Distributor Location** from the widget will this meeting involve? (e.g., 'US/New York')`);
+
+            } else if (schedulingStep === 4) {
+                // Handle the distributor location check (formerly Step 3's core logic)
+                const distributorLocation = Object.keys(TIMEZONES).find(key => key.toLowerCase().includes(input));
+                
+                if (!distributorLocation) {
+                    addMessage("I couldn't recognize that location. Please use the exact location from the widget (e.g., 'US/New York') and try again.", false);
+                    return;
+                }
+                
+                const meetingDateTimeISO = newMeeting.date;
+
+                // --- AVAILABILITY CHECK ---
+                addMessage(`*Checking **${distributorLocation}** availability for ${dayjs(meetingDateTimeISO).format('YYYY-MM-DD')} at ${dayjs(meetingDateTimeISO).format('HH:mm')}...*`);
+                
+                const availabilityResult = await checkDistributorAvailability(meetingDateTimeISO, distributorLocation);
+
+                if (!availabilityResult.available) {
+                    const busySlot = availabilityResult.busySlot;
+                    const startTime = dayjs(busySlot.busy_start).format('h:mm A');
+                    const endTime = dayjs(busySlot.busy_end).format('h:mm A');
+                    
+                    addMessage(`🔴 **Conflict Detected!** The **${distributorLocation.split('/')[0]}** distributor is busy between **${startTime} and ${endTime}** on this date. Please restart with a new time.`, false);
+                    isScheduling = false; // Reset the entire flow due to conflict
+                    return;
+                }
+                // --- END AVAILABILITY CHECK ---
+
+                // Proceed with scheduling if available
+                newMeeting.location = distributorLocation;
+                isScheduling = false;
+                
+                addMessage(`Availability confirmed! Scheduling meeting and generating agenda for "${newMeeting.title}"...`);
+                
+                const agendaPrompt = `Generate a standard meeting agenda for a meeting titled "${newMeeting.title}". Use markdown.`;
+                newMeeting.agenda = await callLLM(agendaPrompt);
+                
+                newMeeting.follow_ups = "No follow-ups recorded yet.";
+                newMeeting.prep_notes = "No prep notes generated yet.";
+                newMeeting.user_id = PUBLIC_USER_ID;
+                newMeeting.attendees = newMeeting.attendees + `, ${distributorLocation.split('/')[0]} Distributor`;
+                
+                const { error } = await supabase.from('meetings').insert([newMeeting]);
+                
+                if (error) {
+                    console.error("Supabase insert error:", error);
+                    addMessage("🔴 **ERROR:** Failed to schedule meeting. Check console for details.", false);
+                    return;
+                }
+                
+                const confirmation = `**Success!** I've confirmed the meeting and added it to **Upcoming Meetings** for the ${distributorLocation.split('/')[0]} distributor.`;
+                addMessage(confirmation);
+            }
+        }
+
+        async function retrieveMeetingReport(input) {
+            const meetingTitleQuery = input.toLowerCase().replace('show me the report for', '').replace('report for', '').trim();
+            const foundMeeting = allMeetings.find(m => m.title.toLowerCase().includes(meetingTitleQuery));
+
+            if (foundMeeting) {
+                const report = `
+                    ## Full Report: ${foundMeeting.title}
+                    - **Date:** ${foundMeeting.date.split('T')[0]}
+                    - **Attendees:** ${foundMeeting.attendees}
+
+                    ### Agenda
+                    ${foundMeeting.agenda}
+
+                    ### Follow-up Actions
+                    ${foundMeeting.follow_ups}
+
+                    ### Prep Notes
+                    ${foundMeeting.prep_notes}
+                `;
+                addMessage(`Here is the full report for **${foundMeeting.title}**:\n\n${marked.parse(report)}`);
+            } else {
+                addMessage(`I couldn't find a meeting report matching "${meetingTitleQuery}". Try checking the dashboard widget.`);
+            }
+        }
+        
+        async function analyzeMeetingReport(query) {
+            const foundMeeting = allMeetings.find(m => m.title.toLowerCase().includes(query));
+
+            if (foundMeeting) {
+                const meetingDataForLLM = `
+Meeting Title: ${foundMeeting.title}
+Date: ${foundMeeting.date.split('T')[0]}
+Attendees: ${foundMeeting.attendees}
+--- Content to Analyze ---
+Agenda: ${foundMeeting.agenda || 'N/A'}
+Follow-ups: ${foundMeeting.follow_ups || 'N/A'}
+Prep Notes: ${foundMeeting.prep_notes || 'N/A'}
+--------------------------
+`;
+                
+                const analysisPrompt = `Analyze the following meeting data and provide a concise summary with 3 key points and a list of all action items, using markdown formatting. Data: ${meetingDataForLLM}`;
+                const analysisContent = await callLLM(analysisPrompt);
+                
+                addMessage(`**Analysis for ${foundMeeting.title}:**\n\n${marked.parse(analysisContent)}`);
+            } else {
+                addMessage(`I need a meeting to analyze. I couldn't find one matching "${query}".`);
+            }
+        }
+
+        async function createTask(input) {
+            // FIX: This now relies on input being the full task text, with date included or not.
+            const taskText = input.replace(/add a reminder|create a task|set a task|add a task/i, '').replace(/to\s+/i, '').replace(/"/g, '').trim();
+            
+            // Check if the input is empty (shouldn't happen if using the two-step flow, but safe)
+            if (!taskText) {
+                addMessage("I need a task description to create a reminder.", false);
+                return;
+            }
+
+            const dateMatch = taskText.match(/(by|on)\s(\d{4}-\d{2}-\d{2}|\w+\s\d{1,2})/i);
+            const dueDate = dateMatch ? dateMatch[2] : null;
+
+            const finalTaskText = taskText.replace(dateMatch ? dateMatch[0] : '', '').trim();
+
+            const reminder = {
+                user_id: PUBLIC_USER_ID,
+                text: finalTaskText,
+                status: 'pending',
+                due_date: dueDate 
+            };
+            
+            try {
+                const { error } = await supabase.from('reminders').insert([reminder]);
+                
+                if (error) throw error;
+                
+                addMessage(`**Success!** I've added the task: "${finalTaskText}"${dueDate ? ` (Due ${dueDate})` : ''} to your **Pending Tasks** widget.`, false);
+            } catch (e) {
+                console.error("Error adding task:", e);
+                addMessage("I failed to add the reminder. Check console for details.", false);
+            }
+        }
+
+        // --- NEW CHAT COMMAND LOGIC ---
+
+        async function updateTaskByKeyword(keyword, newText) {
+            const taskToUpdate = findRecordByKeyword(allTasks, keyword);
+
+            if (!taskToUpdate) {
+                addMessage(`I couldn't find a task containing "${keyword}" to update.`, false);
+                return;
+            }
+            
+            // Attempt to parse a new due date from the newText
+            const dateMatch = newText.match(/(by|on)\s(\d{4}-\d{2}-\d{2}|\w+\s\d{1,2})/i);
+            let newDueDate = taskToUpdate.due_date;
+            
+            if (dateMatch) {
+                newDueDate = dateMatch[2];
+                // Remove the date from the new task text
+                newText = newText.replace(dateMatch[0], '').trim();
+            }
+            
+            // Ensure we have some text for the task, falling back to original if only date was provided
+            const finalNewText = newText.length > 0 ? newText : taskToUpdate.text;
+
+            try {
+                const { error } = await supabase.from('reminders')
+                    .update({ text: finalNewText, due_date: newDueDate })
+                    .eq('id', taskToUpdate.id)
+                    .eq('user_id', PUBLIC_USER_ID);
+
+                if (error) throw error;
+                
+                addMessage(`✅ Task **"${taskToUpdate.text}"** has been updated to **"${finalNewText}"**${newDueDate ? ` (due ${newDueDate})` : ''}.`, false);
+            } catch (e) {
+                console.error("Error updating task:", e);
+                addMessage("I failed to update the task. Check console for details.", false);
+            }
+        }
+
+        async function deleteRecordByKeyword(type, keyword) {
+            let table, record, primaryKey, displayField;
+
+            if (type === 'task') {
+                table = 'reminders';
+                record = findRecordByKeyword(allTasks, keyword);
+                primaryKey = 'id';
+                displayField = record?.text;
+            } else if (type === 'meeting') {
+                table = 'meetings';
+                record = findRecordByKeyword(allMeetings, keyword);
+                primaryKey = 'id';
+                displayField = record?.title;
+            } else {
+                addMessage(`Invalid record type to delete: ${type}`, false);
+                return;
+            }
+
+            if (!record) {
+                addMessage(`I couldn't find a ${type} matching "${keyword}" to delete.`, false);
+                return;
+            }
+
+            try {
+                const { error } = await supabase.from(table)
+                    .delete()
+                    .eq(primaryKey, record[primaryKey])
+                    .eq('user_id', PUBLIC_USER_ID);
+
+                if (error) throw error;
+                
+                addMessage(`🗑️ **Success!** The ${type} "**${displayField}**" has been permanently deleted.`, false);
+            } catch (e) {
+                console.error(`Error deleting ${type}:`, e);
+                addMessage(`I failed to delete the ${type}. Check console for details.`, false);
+            }
+        }
+
+        // --- Initialization ---
+
+        function populateCountrySelect() {
+            Object.entries(TIMEZONES).forEach(([name, tz]) => {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = name;
+                countrySelect.appendChild(option);
+            });
+            countrySelect.value = 'US/New York';
+        }
+        
+        function setupWidgetListeners() {
+            document.getElementById('upcoming-meetings-widget').addEventListener('click', () => showDetail('upcoming'));
+            document.getElementById('tasks-reminders-widget').addEventListener('click', () => showDetail('tasks'));
+            document.getElementById('previous-meetings-widget').addEventListener('click', () => showDetail('previous'));
+            closeModalBtn.addEventListener('click', closeModal);
+        }
+
+        // Event Listeners
+        countrySelect.addEventListener('change', updateSchedulingWidget);
+        userTimeInput.addEventListener('change', updateSchedulingWidget);
+        userTimeInput.addEventListener('input', updateSchedulingWidget);
+
+        sendBtn.addEventListener('click', handleChatInput);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') { handleChatInput(); }
+        });
+
+        window.onload = () => {
+            populateCountrySelect();
+            
+            // Set default time to a near-future time (e.g., next hour on the half-hour)
+            const now = dayjs();
+            const defaultTime = now.add(1, 'hour').minute(30).format('HH:mm'); // e.g., 06:30
+            userTimeInput.value = defaultTime;
+
+            updateSchedulingWidget();
+            
+            initSupabase(); 
+            setupWidgetListeners();
+        };
+    </script>
+</body>
+</html>
